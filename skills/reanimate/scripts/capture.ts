@@ -566,7 +566,18 @@ const renderer: string | null = await page.evaluate(() => {
   g.getExtension("WEBGL_lose_context")?.loseContext();
   return r;
 });
-await page.screenshot({ path: join(out, "final.png"), clip: clip && clip.width > 0 && clip.height > 0 ? clip : undefined });
+// crop the PNG ourselves: page.screenshot({ clip }) resizes the page's surface, which shows up in the video still being recorded
+let finalPng = PNG.sync.read(await page.screenshot());
+if (clip) {
+  const x = Math.max(0, Math.round(clip.x * scale)), y = Math.max(0, Math.round(clip.y * scale));
+  const cw = Math.min(Math.round((clip.x + clip.width) * scale), finalPng.width) - x, ch = Math.min(Math.round((clip.y + clip.height) * scale), finalPng.height) - y;
+  if (cw > 0 && ch > 0) {
+    const o = new PNG({ width: cw, height: ch });
+    PNG.bitblt(finalPng, o, x, y, cw, ch, 0, 0);
+    finalPng = o;
+  }
+}
+writeFileSync(join(out, "final.png"), PNG.sync.write(finalPng));
 if (wantAssets) {
   // textures the GPU actually sampled, by URL
   const texUrls = new Set<string>((gl?.textures ?? []).map((t: any) => t.src?.url).filter(Boolean));
